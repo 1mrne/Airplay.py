@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="AirPlay for Windows">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141416" />
+      <stop offset="55%" stop-color="#18181B" />
+      <stop offset="100%" stop-color="#111113" />
+    </linearGradient>
+    <radialGradient id="glow" cx="14%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#4CC38A" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#4CC38A" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="markGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EDEDED" />
+      <stop offset="100%" stop-color="#B9BCC2" />
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.025" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="0.5" y="0.5" width="959" height="219" rx="16" fill="url(#bg)" stroke="#2E2E32" stroke-width="1" />
+  <rect x="1" y="1" width="958" height="218" rx="15.5" fill="url(#grid)" />
+  <rect x="1" y="1" width="958" height="218" rx="15.5" fill="url(#glow)" />
+
+  <!-- Icon frame -->
+  <rect x="52" y="54" width="112" height="112" rx="24" fill="#1F1F23" stroke="#34343A" stroke-width="1.25" />
+  <!-- Minimalist AirPlay mark -->
+  <path d="M 78 118 L 78 86 Q 78 80 84 80 L 132 80 Q 138 80 138 86 L 138 118 Q 138 124 132 124 L 125 124"
+        fill="none" stroke="url(#markGrad)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 91 124 L 84 124 Q 78 124 78 118"
+        fill="none" stroke="url(#markGrad)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+  <polygon points="108,113 91,136 125,136" fill="#4CC38A" />
+
+  <!-- Title & tagline -->
+  <text x="196" y="102"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif"
+        font-size="48" font-weight="700" letter-spacing="-0.8" fill="#EDEDED">AirPlay</text>
+
+  <text x="198" y="136"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif"
+        font-size="18" font-weight="400" fill="#A1A1A6">Hardware-accelerated iPhone mirroring, lossless audio &amp; zero-CPU capture for Windows 10/11</text>
+
+  <!-- Minimal capability pills -->
+  <g transform="translate(198, 156)" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Roboto, sans-serif" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="126" height="24" rx="12" fill="#1D2B24" stroke="#2F5B46" stroke-width="1" />
+    <circle cx="14" cy="12" r="3.5" fill="#4CC38A" />
+    <text x="25" y="16" fill="#9CE2BF">Silent USB Direct</text>
+
+    <rect x="136" y="0" width="106" height="24" rx="12" fill="#202024" stroke="#34343A" stroke-width="1" />
+    <text x="150" y="16" fill="#D1D1D6">HEVC 4K@60</text>
+
+    <rect x="252" y="0" width="122" height="24" rx="12" fill="#202024" stroke="#34343A" stroke-width="1" />
+    <text x="266" y="16" fill="#D1D1D6">NVDEC / D3D11</text>
+
+    <rect x="384" y="0" width="96" height="24" rx="12" fill="#202024" stroke="#34343A" stroke-width="1" />
+    <text x="398" y="16" fill="#D1D1D6">20s Replay</text>
+  </g>
+</svg>

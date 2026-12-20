@@ -1,4 +1,4 @@
-"""Unit test suite for PC AirPlay Studio."""
+"""Unit test suite for AirPlay."""
 
 from __future__ import annotations
 

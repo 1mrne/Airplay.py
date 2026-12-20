@@ -26,7 +26,7 @@ namespace PCAirPlayStudioSetup
 
     internal sealed class SetupForm : Form
     {
-        private const string RepoZipUrl = "https://github.com/1mrne/Airplay/archive/refs/heads/main.zip";
+        private const string RepoZipUrl = "https://github.com/1mrne/Airplay.py/archive/refs/heads/main.zip";
         private const string PythonInstallerUrl = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe";
         private const string AppleDevicesStoreId = "9NP83LWLPZ9K";
 
@@ -159,7 +159,7 @@ namespace PCAirPlayStudioSetup
             compTitle.AutoSize = true;
             compCard.Controls.Add(compTitle);
 
-            _chkSource = AddCheck(compCard, "Download latest AirPlay from GitHub (1mrne/Airplay)", 34, true);
+            _chkSource = AddCheck(compCard, "Download latest AirPlay from GitHub (1mrne/Airplay.py)", 34, true);
             _chkPython = AddCheck(compCard, "Install Python 3.12 (if missing) & Python dependencies (.venv)", 58, true);
             _chkUxPlay = AddCheck(compCard, "Pre-download UxPlay + GStreamer hardware decoder runtime", 82, true);
             _chkFfmpeg = AddCheck(compCard, "Install FFmpeg via winget (for MP4 Recording & 20s Replay)", 106, true);
@@ -591,7 +591,7 @@ namespace PCAirPlayStudioSetup
                     SetProgress(97);
                 }
 
-                // 7. Launch PC AirPlay Studio
+                // 7. Launch AirPlay
                 if (doLaunch && File.Exists(venvPythonw))
                 {
                     string entryPyw = Path.Combine(installDir, "AirPlay.pyw");

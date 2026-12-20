@@ -1,11 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Testing & Coverage
+.pytest_cache/
+_pytest_tmp/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Build & Packaging
+build/
+dist/
+*.spec
+
+# Runtime Data & Secrets
 *.pem
 config.json
 captures/
 logs/
 bin/
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-dist/
-build/
+*.log
+*.log.*
+
+# Editors & OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+*.orig
+*.bak
+*.tmp
+*.swp
