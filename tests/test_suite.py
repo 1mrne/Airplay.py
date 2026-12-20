@@ -477,6 +477,8 @@ class UxPlayAndAppTests(unittest.TestCase):
             mock_acl.assert_called_once_with(data_dir / "uxplay.pem")
 
     def test_direct_gstreamer_bridge_rejects_bad_property_error(self) -> None:
+        if not (PROJECT_DIR / "bin" / "uxplay" / "bin").is_dir():
+            self.skipTest("Bundled GStreamer runtime (./bin/uxplay/bin) is not installed")
         bridge = usb_quicktime_backend.DirectGStreamerBridge(
             base_dir=PROJECT_DIR,
             uxplay_exe=None,
