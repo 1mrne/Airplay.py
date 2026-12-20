@@ -5,7 +5,7 @@ $srcFile    = Join-Path $projectDir 'installer\SetupBootstrapper.cs'
 $manifest   = Join-Path $projectDir 'installer\app.manifest'
 $iconPath   = Join-Path $projectDir 'bin\uxplay\icon.ico'
 $distDir    = Join-Path $projectDir 'dist'
-$outExe     = Join-Path $distDir 'PC-AirPlay-Studio-Setup.exe'
+$outExe     = Join-Path $distDir 'AirPlay-Setup.exe'
 
 if (-not (Test-Path -LiteralPath $srcFile)) {
     throw "Installer source not found: $srcFile"
@@ -52,3 +52,14 @@ if ($LASTEXITCODE -ne 0) {
 
 $sizeKb = [Math]::Round(((Get-Item -LiteralPath $outExe).Length / 1KB), 1)
 Write-Host "Built successfully: $outExe ($sizeKb KB)"
+
+$desktopDir = [Environment]::GetFolderPath('Desktop')
+if (-not [string]::IsNullOrWhiteSpace($desktopDir) -and (Test-Path -LiteralPath $desktopDir)) {
+    $oldDesktopExe = Join-Path $desktopDir 'PC-AirPlay-Studio-Setup.exe'
+    if (Test-Path -LiteralPath $oldDesktopExe) {
+        Remove-Item -LiteralPath $oldDesktopExe -Force -ErrorAction SilentlyContinue
+    }
+    $desktopExe = Join-Path $desktopDir 'AirPlay-Setup.exe'
+    Copy-Item -LiteralPath $outExe -Destination $desktopExe -Force
+    Write-Host "Copied installer to Desktop: $desktopExe"
+}

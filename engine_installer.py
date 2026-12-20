@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 from ctypes import wintypes
 import hashlib
@@ -263,14 +264,15 @@ def _download_file(
         raise RuntimeError(f"Refusing unverified download (missing SHA-256 digest): {url}")
     if log_cb:
         log_cb(f"Downloading {url} ...")
-    with requests.get(url, stream=True, timeout=60) as resp:
-        resp.raise_for_status()
-        if resp.url:
-            _validate_download_url(resp.url)
-        with dest.open("wb") as f:
-            for chunk in resp.iter_content(chunk_size=1024 * 256):
-                if chunk:
-                    f.write(chunk)
+    with requests.Session() as sess:
+        with sess.get(url, stream=True, timeout=(15, 60)) as resp:
+            resp.raise_for_status()
+            if resp.url:
+                _validate_download_url(resp.url)
+            with dest.open("wb") as f:
+                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        f.write(chunk)
 
     if expected_sha256:
         expected = expected_sha256.strip().lower()
@@ -309,12 +311,25 @@ def _extract_172_installer(
         installer_exe = tmp_path / "uxplay-setup.exe"
         extracted_dir = tmp_path / "extracted"
 
-        _download_file(
-            INNOUNP_ZIP_URL,
-            innounp_zip,
-            log_cb,
-            expected_sha256=INNOUNP_ZIP_SHA256,
-        )
+        # Download innounp.zip and uxplay-setup.exe concurrently to cut setup time
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_inno = pool.submit(
+                _download_file,
+                INNOUNP_ZIP_URL,
+                innounp_zip,
+                log_cb,
+                INNOUNP_ZIP_SHA256,
+            )
+            f_ux = pool.submit(
+                _download_file,
+                installer_url,
+                installer_exe,
+                log_cb,
+                expected_sha256,
+            )
+            f_inno.result()
+            f_ux.result()
+
         innounp_dir.mkdir(parents=True, exist_ok=True)
         _safe_extract_zip(innounp_zip, innounp_dir)
 
@@ -322,7 +337,6 @@ def _extract_172_installer(
         if not innounp_exe:
             return None
 
-        _download_file(installer_url, installer_exe, log_cb, expected_sha256=expected_sha256)
         if log_cb:
             log_cb("Extracting precompiled uxplay.exe and GStreamer runtime...")
         res = subprocess.run(

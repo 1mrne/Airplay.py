@@ -25,7 +25,7 @@ Else
     If Err.Number <> 0 Then
         Err.Clear
         MsgBox "Python virtual environment (.venv) was not found in:" & vbCrLf & projectDir & vbCrLf & vbCrLf & _
-               "Run PC-AirPlay-Studio-Setup.exe or create .venv first (see README.md).", _
+               "Run AirPlay-Setup.exe or create .venv first (see README.md).", _
                vbExclamation, "AirPlay"
         WScript.Quit 1
     End If

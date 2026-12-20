@@ -14,7 +14,7 @@ Hardware-accelerated iPhone screen mirroring, lossless ALAC audio, and zero-CPU 
 
 ## Option 1: One-Click Windows Installer (Recommended)
 
-1. Download **`PC-AirPlay-Studio-Setup.exe`** from the [**Latest Release**](https://github.com/1mrne/Airplay/releases/latest).
+1. Download **`AirPlay-Setup.exe`** from the [**Latest Release**](https://github.com/1mrne/Airplay/releases/latest).
 2. Double-click it and click **Install / Update**.
 
 The installer automatically downloads and sets up:
@@ -25,7 +25,7 @@ The installer automatically downloads and sets up:
 - **Apple Devices** USB driver check (`usbmuxd`)
 - **AirPlay** Desktop & Start Menu shortcuts
 
-*(Re-running `PC-AirPlay-Studio-Setup.exe` later updates your install in place while keeping your `captures/`, `logs/`, and settings.)*
+*(Re-running `AirPlay-Setup.exe` later updates your install in place while keeping your `captures/`, `logs/`, and settings.)*
 
 ---
 
@@ -81,4 +81,4 @@ Uses Windows' built-in `.NET Framework 4.x` compiler (`csc.exe`) — no Visual S
 powershell -ExecutionPolicy Bypass -File .\build_installer.ps1
 ```
 
-Outputs `dist\PC-AirPlay-Studio-Setup.exe` (~40 KB).
+Outputs `dist\AirPlay-Setup.exe` (~45 KB) and copies it directly to your Desktop.

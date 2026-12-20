@@ -264,7 +264,7 @@ namespace PCAirPlayStudioSetup
         {
             using (var dlg = new FolderBrowserDialog())
             {
-                dlg.Description = "Choose installation folder for PC AirPlay Studio";
+                dlg.Description = "Choose installation folder for AirPlay";
                 dlg.SelectedPath = _pathBox.Text;
                 if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
                 {
@@ -393,9 +393,12 @@ namespace PCAirPlayStudioSetup
         {
             try
             {
-                // Force TLS 1.2 for GitHub and python.org downloads on .NET Framework 4.x
+                // Force TLS 1.2 & optimize HTTP/1.1 connection pooling for faster GitHub/python.org downloads
                 ServicePointManager.SecurityProtocol =
                     (SecurityProtocolType)3072 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
+                ServicePointManager.DefaultConnectionLimit = 16;
+                ServicePointManager.Expect100Continue = false;
+                ServicePointManager.UseNagleAlgorithm = false;
 
                 Directory.CreateDirectory(installDir);
                 AppendLog(string.Format("[Setup] Install directory: {0}", installDir));
@@ -403,7 +406,7 @@ namespace PCAirPlayStudioSetup
                 // 1. Download & Extract GitHub Source
                 if (doSource)
                 {
-                    SetStatus("Downloading PC AirPlay Studio from GitHub...", FgPrimary);
+                    SetStatus("Downloading AirPlay from GitHub...", FgPrimary);
                     DownloadAndExtractRepo(installDir);
                     SetProgress(18);
                 }
@@ -447,93 +450,138 @@ namespace PCAirPlayStudioSetup
                     string reqFile = Path.Combine(installDir, "requirements.txt");
                     if (File.Exists(reqFile))
                     {
-                        SetStatus("Installing Python packages (PySide6, pymobiledevice3, etc.)...", FgPrimary);
-                        AppendLog("[Pip] Upgrading pip...");
-                        RunProcess(venvPython, "-m pip install --upgrade pip", installDir, true);
-                        AppendLog("[Pip] Installing requirements.txt...");
-                        int rcPip = RunProcess(venvPython, string.Format("-m pip install -r \"{0}\"", reqFile), installDir, true);
+                        SetStatus("Installing Python packages (binary wheels)...", FgPrimary);
+                        AppendLog("[Pip] Installing requirements.txt (--prefer-binary)...");
+                        int rcPip = RunProcess(
+                            venvPython,
+                            string.Format("-m pip install --prefer-binary --no-input --disable-pip-version-check --progress-bar off -r \"{0}\"", reqFile),
+                            installDir,
+                            true
+                        );
                         if (rcPip != 0)
                         {
                             throw new Exception("pip install -r requirements.txt failed. Check your internet connection and log above.");
                         }
                     }
-                    SetProgress(62);
+                    SetProgress(58);
                 }
 
-                // 3. Pre-download UxPlay + GStreamer Runtime
+                // 3-5. Run UxPlay + GStreamer download in parallel with winget installs (FFmpeg / Apple Devices)
+                // Keeping winget installs sequential on their own thread avoids Windows Installer / winget lock contention.
+                var parallelTasks = new List<Thread>();
+                int completedParallel = 0;
+                int totalParallel = 0;
+                if (doUxPlay && File.Exists(venvPython)) totalParallel++;
+                if (doFfmpeg || doApple) totalParallel++;
+
+                if (totalParallel > 0)
+                {
+                    SetStatus("Downloading runtime components in parallel...", FgPrimary);
+                }
+
                 if (doUxPlay && File.Exists(venvPython))
                 {
-                    SetStatus("Downloading UxPlay + GStreamer runtime...", FgPrimary);
-                    AppendLog("[Engine] Checking / downloading UxPlay + GStreamer...");
-                    string pyCode = "from pathlib import Path; from engine_installer import ensure_uxplay_engine; exe = ensure_uxplay_engine(Path('.'), log_cb=print); print('UXPLAY_EXE=' + str(exe or ''))";
-                    int rcUx = RunProcess(venvPython, string.Format("-c \"{0}\"", pyCode), installDir, true);
-                    if (rcUx != 0)
+                    var tUx = new Thread(delegate()
                     {
-                        AppendLog("[Engine] Warning: UxPlay pre-download returned non-zero (the app will retry automatically on launch).");
-                    }
-                    SetProgress(76);
+                        try
+                        {
+                            AppendLog("[Engine] Checking / downloading UxPlay + GStreamer...");
+                            string pyCode = "from pathlib import Path; from engine_installer import ensure_uxplay_engine; exe = ensure_uxplay_engine(Path('.'), log_cb=print); print('UXPLAY_EXE=' + str(exe or ''))";
+                            int rcUx = RunProcess(venvPython, string.Format("-c \"{0}\"", pyCode), installDir, true);
+                            if (rcUx != 0)
+                            {
+                                AppendLog("[Engine] Warning: UxPlay pre-download returned non-zero (the app will retry automatically on launch).");
+                            }
+                        }
+                        finally
+                        {
+                            int done = Interlocked.Increment(ref completedParallel);
+                            SetProgress(58 + (34 * done) / Math.Max(1, totalParallel));
+                        }
+                    });
+                    tUx.IsBackground = true;
+                    parallelTasks.Add(tUx);
                 }
 
-                // 4. FFmpeg via winget
-                if (doFfmpeg)
+                if (doFfmpeg || doApple)
                 {
-                    SetStatus("Checking FFmpeg installation...", FgPrimary);
-                    bool hasFfmpeg = false;
-                    if (File.Exists(venvPython))
+                    var tWinget = new Thread(delegate()
                     {
-                        string ffOut = RunProcessCapture(venvPython, "-c \"from capture_manager import find_ffmpeg; print(find_ffmpeg() or '')\"", installDir);
-                        if (!string.IsNullOrWhiteSpace(ffOut))
+                        try
                         {
-                            hasFfmpeg = true;
-                            AppendLog(string.Format("[FFmpeg] Already installed: {0}", ffOut.Trim()));
+                            if (doFfmpeg)
+                            {
+                                bool hasFfmpeg = false;
+                                if (File.Exists(venvPython))
+                                {
+                                    string ffOut = RunProcessCapture(venvPython, "-c \"from capture_manager import find_ffmpeg; print(find_ffmpeg() or '')\"", installDir);
+                                    if (!string.IsNullOrWhiteSpace(ffOut))
+                                    {
+                                        hasFfmpeg = true;
+                                        AppendLog(string.Format("[FFmpeg] Already installed: {0}", ffOut.Trim()));
+                                    }
+                                }
+                                if (!hasFfmpeg)
+                                {
+                                    AppendLog("[FFmpeg] Installing Gyan.FFmpeg via winget...");
+                                    int rcFf = RunProcess(
+                                        "winget",
+                                        "install --id Gyan.FFmpeg -e --source winget --accept-package-agreements --accept-source-agreements --silent",
+                                        installDir,
+                                        true
+                                    );
+                                    if (rcFf != 0)
+                                    {
+                                        AppendLog("[FFmpeg] Warning: winget could not install FFmpeg automatically (you can install Gyan.FFmpeg later or click Record MP4 inside the app).");
+                                    }
+                                }
+                            }
+
+                            if (doApple)
+                            {
+                                if (IsWindowsServiceInstalled("Apple Mobile Device Service"))
+                                {
+                                    AppendLog("[Apple] Apple Mobile Device Service (usbmuxd) is already installed.");
+                                }
+                                else
+                                {
+                                    AppendLog("[Apple] Apple Mobile Device Service not found. Attempting install of Apple Devices via Microsoft Store / winget...");
+                                    int rcApple = RunProcess(
+                                        "winget",
+                                        string.Format("install --id {0} --source msstore --accept-package-agreements --accept-source-agreements", AppleDevicesStoreId),
+                                        installDir,
+                                        true
+                                    );
+                                    if (rcApple != 0)
+                                    {
+                                        AppendLog("[Apple] Note: Could not auto-install Apple Devices via winget. Open Microsoft Store and install 'Apple Devices' (needed for USB Direct & USB Snapshot).");
+                                    }
+                                    else
+                                    {
+                                        AppendLog("[Apple] Apple Devices installed. Open it once after setup to initialize Apple's USB service.");
+                                    }
+                                }
+                            }
                         }
-                    }
-                    if (!hasFfmpeg)
-                    {
-                        AppendLog("[FFmpeg] Installing Gyan.FFmpeg via winget...");
-                        SetStatus("Installing FFmpeg via winget...", FgPrimary);
-                        int rcFf = RunProcess(
-                            "winget",
-                            "install --id Gyan.FFmpeg -e --source winget --accept-package-agreements --accept-source-agreements --silent",
-                            installDir,
-                            true
-                        );
-                        if (rcFf != 0)
+                        finally
                         {
-                            AppendLog("[FFmpeg] Warning: winget could not install FFmpeg automatically (you can install Gyan.FFmpeg later or click Record MP4 inside the app).");
+                            int done = Interlocked.Increment(ref completedParallel);
+                            SetProgress(58 + (34 * done) / Math.Max(1, totalParallel));
                         }
-                    }
-                    SetProgress(86);
+                    });
+                    tWinget.IsBackground = true;
+                    parallelTasks.Add(tWinget);
                 }
 
-                // 5. Apple Devices / usbmuxd check
-                if (doApple)
+                foreach (Thread t in parallelTasks)
                 {
-                    SetStatus("Checking Apple USB driver (Apple Devices / usbmuxd)...", FgPrimary);
-                    if (IsWindowsServiceInstalled("Apple Mobile Device Service"))
-                    {
-                        AppendLog("[Apple] Apple Mobile Device Service (usbmuxd) is already installed.");
-                    }
-                    else
-                    {
-                        AppendLog("[Apple] Apple Mobile Device Service not found. Attempting install of Apple Devices via Microsoft Store / winget...");
-                        int rcApple = RunProcess(
-                            "winget",
-                            string.Format("install --id {0} --source msstore --accept-package-agreements --accept-source-agreements", AppleDevicesStoreId),
-                            installDir,
-                            true
-                        );
-                        if (rcApple != 0)
-                        {
-                            AppendLog("[Apple] Note: Could not auto-install Apple Devices via winget. Open Microsoft Store and install 'Apple Devices' (needed for USB Direct & USB Snapshot).");
-                        }
-                        else
-                        {
-                            AppendLog("[Apple] Apple Devices installed. Open it once after setup to initialize Apple's USB service.");
-                        }
-                    }
-                    SetProgress(92);
+                    t.Start();
                 }
+                foreach (Thread t in parallelTasks)
+                {
+                    t.Join();
+                }
+                SetProgress(92);
 
                 // 6. Desktop & Start Menu shortcuts
                 if (doShortcuts && File.Exists(venvPythonw))
@@ -662,44 +710,91 @@ namespace PCAirPlayStudioSetup
 
         private void DownloadFileWithProgress(string url, string destFile, int startPct, int endPct)
         {
-            using (var wc = new WebClient())
-            using (var doneEvent = new ManualResetEventSlim(false))
+            Exception lastError = null;
+            // Try direct first (Proxy = null skips slow .NET 4.x WPAD auto-discovery stalls), then fallback with system proxy.
+            bool[] proxyModes = new bool[] { false, true };
+            for (int attempt = 0; attempt < proxyModes.Length; attempt++)
             {
-                wc.Headers.Add("User-Agent", "PC-AirPlay-Studio-Setup/1.0");
-                Exception downloadError = null;
-
-                wc.DownloadProgressChanged += delegate(object sender, DownloadProgressChangedEventArgs e)
+                bool useSystemProxy = proxyModes[attempt];
+                try
                 {
-                    if (e.ProgressPercentage >= 0 && e.ProgressPercentage <= 100)
-                    {
-                        int mapped = startPct + ((endPct - startPct) * e.ProgressPercentage) / 100;
-                        SetProgress(mapped);
-                    }
-                };
-                wc.DownloadFileCompleted += delegate(object sender, System.ComponentModel.AsyncCompletedEventArgs e)
-                {
-                    downloadError = e.Error;
-                    try
-                    {
-                        doneEvent.Set();
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                    }
-                };
-
-                wc.DownloadFileAsync(new Uri(url), destFile);
-                if (!doneEvent.Wait(300000))
-                {
-                    wc.CancelAsync();
-                    doneEvent.Wait(5000);
-                    throw new Exception(string.Format("Download timed out after 5 minutes ({0}).", url));
+                    DownloadFileStreaming(url, destFile, startPct, endPct, useSystemProxy);
+                    return;
                 }
-
-                if (downloadError != null)
+                catch (Exception ex)
                 {
-                    throw new Exception(string.Format("Download failed ({0}): {1}", url, downloadError.Message));
+                    lastError = ex;
+                    if (!useSystemProxy)
+                    {
+                        AppendLog(string.Format("[Download] Direct attempt failed ({0}); retrying with system proxy...", ex.Message));
+                    }
                 }
+            }
+            throw new Exception(string.Format("Download failed ({0}): {1}", url, lastError != null ? lastError.Message : "unknown error"));
+        }
+
+        private void DownloadFileStreaming(string url, string destFile, int startPct, int endPct, bool useSystemProxy)
+        {
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.UserAgent = "AirPlay-Setup/1.0";
+            req.AllowAutoRedirect = true;
+            req.Timeout = 20000;
+            req.ReadWriteTimeout = 30000;
+            req.KeepAlive = true;
+            if (!useSystemProxy)
+            {
+                req.Proxy = null;
+            }
+
+            string fileName = Path.GetFileName(destFile);
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (Stream netStream = resp.GetResponseStream())
+            using (var fs = new FileStream(destFile, FileMode.Create, FileAccess.Write, FileShare.None, 262144))
+            {
+                long totalBytes = resp.ContentLength;
+                var buffer = new byte[262144];
+                long received = 0;
+                var sw = Stopwatch.StartNew();
+                long lastUiTick = 0;
+
+                int read;
+                while ((read = netStream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    fs.Write(buffer, 0, read);
+                    received += read;
+
+                    long elapsedMs = sw.ElapsedMilliseconds;
+                    if (elapsedMs - lastUiTick >= 150)
+                    {
+                        lastUiTick = elapsedMs;
+                        double mbDone = received / 1048576.0;
+                        double speed = elapsedMs > 0 ? mbDone / (elapsedMs / 1000.0) : 0.0;
+                        if (totalBytes > 0)
+                        {
+                            int pct = (int)((received * 100L) / totalBytes);
+                            int mapped = startPct + ((endPct - startPct) * pct) / 100;
+                            SetProgress(mapped);
+                            double mbTotal = totalBytes / 1048576.0;
+                            SetStatus(
+                                string.Format("Downloading {0}: {1:0.0} / {2:0.0} MB ({3:0.0} MB/s)", fileName, mbDone, mbTotal, speed),
+                                FgPrimary
+                            );
+                        }
+                        else
+                        {
+                            SetStatus(
+                                string.Format("Downloading {0}: {1:0.0} MB ({2:0.0} MB/s)", fileName, mbDone, speed),
+                                FgPrimary
+                            );
+                        }
+                    }
+                }
+                sw.Stop();
+                SetProgress(endPct);
+                double totalMb = received / 1048576.0;
+                double avgSpeed = sw.ElapsedMilliseconds > 0 ? totalMb / (sw.ElapsedMilliseconds / 1000.0) : 0.0;
+                AppendLog(string.Format("[Download] {0} — {1:0.0} MB ({2:0.0} MB/s)", fileName, totalMb, avgSpeed));
             }
         }
 
